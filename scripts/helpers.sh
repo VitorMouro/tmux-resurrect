@@ -59,6 +59,27 @@ remove_first_char() {
 	echo "$1" | cut -c2-
 }
 
+# Splits a tab-separated line into the named variables, preserving empty
+# fields. `IFS=$'\t' read` cannot be used for this: tab is IFS whitespace,
+# so read collapses consecutive tabs and the values after an empty field
+# all shift one position left. The last variable receives the remainder of
+# the line, tabs included.
+split_tsv() {
+	local line="$1"
+	shift
+	while [ $# -gt 1 ]; do
+		if [[ "$line" == *$'\t'* ]]; then
+			printf -v "$1" '%s' "${line%%$'\t'*}"
+			line="${line#*$'\t'}"
+		else
+			printf -v "$1" '%s' "$line"
+			line=""
+		fi
+		shift
+	done
+	printf -v "$1" '%s' "$line"
+}
+
 capture_pane_contents_option_on() {
 	local option="$(get_tmux_option "$pane_contents_option" "off")"
 	[ "$option" == "on" ]
