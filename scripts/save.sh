@@ -237,21 +237,36 @@ remove_old_backups() {
 		find "${files[@]}" -type f -mtime "+${delete_after}" -exec rm -v "{}" \; > /dev/null
 }
 
+saved_file_valid() {
+	local file="$1"
+	\grep -q "^state${d}" "$file" &&
+		\grep -q "^pane${d}" "$file" &&
+		\grep -q "^window${d}" "$file"
+}
+
 save_all() {
 	local resurrect_file_path="$(resurrect_file_path)"
+	local temp_file_path="${resurrect_file_path}.tmp"
 	local last_resurrect_file="$(last_resurrect_file)"
+	local saved=0
 	mkdir -p "$(resurrect_dir)"
-	fetch_and_dump_grouped_sessions > "$resurrect_file_path"
-	dump_panes   >> "$resurrect_file_path"
-	dump_windows >> "$resurrect_file_path"
-	dump_state   >> "$resurrect_file_path"
-	execute_hook "post-save-layout" "$resurrect_file_path"
-	if files_differ "$resurrect_file_path" "$last_resurrect_file"; then
-		ln -fs "$(basename "$resurrect_file_path")" "$last_resurrect_file"
+	fetch_and_dump_grouped_sessions > "$temp_file_path"
+	dump_panes   >> "$temp_file_path"
+	dump_windows >> "$temp_file_path"
+	dump_state   >> "$temp_file_path"
+	execute_hook "post-save-layout" "$temp_file_path"
+	if saved_file_valid "$temp_file_path"; then
+		saved=1
+		if files_differ "$temp_file_path" "$last_resurrect_file"; then
+			mv "$temp_file_path" "$resurrect_file_path"
+			ln -fs "$(basename "$resurrect_file_path")" "$last_resurrect_file"
+		else
+			rm "$temp_file_path"
+		fi
 	else
-		rm "$resurrect_file_path"
+		rm -f "$temp_file_path"
 	fi
-	if capture_pane_contents_option_on; then
+	if capture_pane_contents_option_on && [ "$saved" -eq 1 ]; then
 		mkdir -p "$(pane_contents_dir "save")"
 		dump_pane_contents
 		pane_contents_create_archive
